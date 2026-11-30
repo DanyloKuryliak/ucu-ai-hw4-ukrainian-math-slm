@@ -13,7 +13,7 @@ python3 train_sft.py --base $BASE --data /content/hw4/outputs/teacher --sources 
   --hub_repo $HUB || exit 1
 python3 infer.py --model $OUT/merged --tag $TAG --strategies pot --split val --out /content/hw4/outputs \
   --batch_size 16 | tee /content/hw4/val_$TAG.log
-ACC=$(grep -oP "\[$TAG\] pot: .*acc=\K[0-9.]+" /content/hw4/val_$TAG.log)
+ACC=$(grep -oP "\[$TAG\] pot: .*acc=\K[0-9.]+" /content/hw4/val_$TAG.log | tail -1)
 if python3 -c "import sys; sys.exit(0 if float('${ACC:-0}') > $BASE_VAL else 1)"; then
   MODEL=$OUT/merged; TTAG=$TAG
 else
