@@ -53,11 +53,11 @@ def main() -> None:
     texts = [tokenizer.apply_chat_template(r["messages"], tokenize=False).removeprefix("<bos>") for r in rows]
     ds = Dataset.from_dict({"text": texts})
     trainer = SFTTrainer(
-        model=model, tokenizer=tokenizer, train_dataset=ds,
-        args=SFTConfig(dataset_text_field="text", per_device_train_batch_size=8, gradient_accumulation_steps=2,
+        model=model, processing_class=tokenizer, train_dataset=ds,
+        args=SFTConfig(dataset_text_field="text", per_device_train_batch_size=4, gradient_accumulation_steps=4,
                        warmup_steps=20, num_train_epochs=args.epochs, learning_rate=args.lr, logging_steps=20,
                        optim="adamw_8bit", weight_decay=0.01, lr_scheduler_type="cosine", seed=3407,
-                       max_seq_length=2048, report_to="none", output_dir=os.path.join(args.out, "ckpt"),
+                       max_length=2048, report_to="none", output_dir=os.path.join(args.out, "ckpt"),
                        save_strategy="no"))
     trainer = train_on_responses_only(trainer, instruction_part="<start_of_turn>user\n",
                                       response_part="<start_of_turn>model\n")
