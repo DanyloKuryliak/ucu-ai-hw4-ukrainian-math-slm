@@ -104,7 +104,10 @@ class Fraction(fractions.Fraction):
         if isinstance(denominator, float):
             denominator = fractions.Fraction(repr(denominator))
         return fractions.Fraction(numerator, denominator) if denominator is not None else fractions.Fraction(numerator)
+import re
 src = sys.stdin.read()
+# keep our exact Fraction even if the program re-imports the standard one
+src = re.sub(r"^\s*from\s+fractions\s+import\s+Fraction\s*$", "", src, flags=re.M)
 ns = {"Fraction": Fraction, "math": math, "__name__": "__main__"}
 import io, contextlib
 buf = io.StringIO()

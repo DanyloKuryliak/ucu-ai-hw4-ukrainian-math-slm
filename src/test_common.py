@@ -41,3 +41,7 @@ def test_extract_code_skips_output_block():
     txt = "```python\nanswer = Fraction('27.53') - Fraction('16.8')\nprint(answer)\n```\n## Вивід\n```\n10.71\n```"
     assert run_code(extract_code(txt)) == Fraction("10.73")
     assert run_code("answer = Fraction(27.53) - Fraction(16.8)") == Fraction("10.73")
+
+
+def test_reimported_fraction_stays_exact():
+    assert run_code("from fractions import Fraction\nanswer = Fraction(988.3) * 1000") == 988300
