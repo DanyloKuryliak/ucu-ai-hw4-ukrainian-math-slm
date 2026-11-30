@@ -55,6 +55,57 @@ STRATS = {
 }
 
 
+def make_generator(args):
+    """Return generate(messages_list, n, temperature, max_tokens) -> list[list[str]]."""
+    if args.backend == "vllm":
+        from vllm import LLM, SamplingParams
+        if args.force_fp16:
+            import vllm.config.model as vcm
+            vcm._FLOAT16_NOT_SUPPORTED_MODELS.clear()
+        llm = LLM(model=args.model, dtype=args.dtype, tensor_parallel_size=args.tp,
+                  max_model_len=args.max_model_len, gpu_memory_utilization=0.90,
+                  limit_mm_per_prompt={"image": 0}, seed=0, **json.loads(args.llm_kwargs))
+
+        def gen_vllm(msgs, n, temp, max_tok):
+            sp = SamplingParams(n=n, temperature=temp, top_p=0.95 if temp else 1.0, max_tokens=max_tok, seed=0)
+            return [[o.text for o in out.outputs] for out in llm.chat(msgs, sp, use_tqdm=False)]
+        return gen_vllm
+
+    from unsloth import FastModel  # must be imported before transformers
+    import torch
+    model, proc = FastModel.from_pretrained(args.model, max_seq_length=args.max_model_len,
+                                            load_in_4bit=args.load_in_4bit, token=os.environ.get("HF_TOKEN"))
+    FastModel.for_inference(model)
+    tok = getattr(proc, "tokenizer", proc)
+    tok.padding_side = "left"
+    if tok.pad_token is None:
+        tok.pad_token = tok.eos_token
+    end_ids = [i for i in {tok.eos_token_id, tok.convert_tokens_to_ids("<end_of_turn>")} if isinstance(i, int)]
+
+    def gen_hf(msgs, n, temp, max_tok):
+        prompts = [tok.apply_chat_template(m, tokenize=False, add_generation_prompt=True) for m in msgs]
+        order = sorted(range(len(prompts)), key=lambda i: -len(prompts[i]))
+        out: list[list[str]] = [[] for _ in prompts]
+        bs = max(1, args.batch_size // n)
+        torch.manual_seed(0)
+        for b in range(0, len(order), bs):
+            idx = order[b:b + bs]
+            enc = tok([prompts[i] for i in idx], return_tensors="pt", padding=True,
+                      add_special_tokens=False).to(model.device)
+            with torch.inference_mode():
+                gen = model.generate(**enc, max_new_tokens=max_tok, do_sample=temp > 0,
+                                     temperature=temp if temp else None, top_p=0.95 if temp else None,
+                                     top_k=None, num_return_sequences=n, eos_token_id=end_ids,
+                                     pad_token_id=tok.pad_token_id)
+            new = gen[:, enc["input_ids"].shape[1]:]
+            texts = tok.batch_decode(new, skip_special_tokens=True)
+            for k, i in enumerate(idx):
+                out[i] = texts[k * n:(k + 1) * n]
+            print(f"  batch {b // bs + 1}/{-(-len(order) // bs)}", flush=True)
+        return out
+    return gen_hf
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", required=True)
@@ -65,11 +116,17 @@ def main() -> None:
     ap.add_argument("--dtype", default="float16")
     ap.add_argument("--tp", type=int, default=1)
     ap.add_argument("--max_model_len", type=int, default=4096)
+    ap.add_argument("--backend", choices=["unsloth", "vllm"], default="unsloth",
+                    help="unsloth: HF generate with Unsloth's float16 fixes for Gemma 3 (T4); "
+                         "vllm: needs bfloat16 hardware")
+    ap.add_argument("--batch_size", type=int, default=32)
+    ap.add_argument("--load_in_4bit", action="store_true")
+    ap.add_argument("--llm_kwargs", default="{}", help="extra vllm.LLM kwargs as JSON")
+    ap.add_argument("--force_fp16", action="store_true",
+                    help="vllm only: allow float16 for Gemma 3 (produces garbage on T4, kept for the report)")
     ap.add_argument("--out", default="/kaggle/working" if os.path.exists("/kaggle") else "outputs")
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
-
-    from vllm import LLM, SamplingParams
 
     data_dir = find_data_dir()
     train = read_csv(os.path.join(data_dir, "train.csv"))
@@ -83,9 +140,7 @@ def main() -> None:
         rows = rows[: args.limit]
     print(f"{len(rows)} rows, split={args.split}", flush=True)
 
-    llm = LLM(model=args.model, dtype=args.dtype, tensor_parallel_size=args.tp,
-              max_model_len=args.max_model_len, gpu_memory_utilization=0.90,
-              limit_mm_per_prompt={"image": 0}, seed=0)
+    generate = make_generator(args)
 
     preds: dict[str, dict[str, str]] = {r["id"]: {} for r in rows}
     gen_path = os.path.join(args.out, f"generations_{args.tag}_{args.split}.jsonl")
@@ -93,11 +148,9 @@ def main() -> None:
     with open(gen_path, "w", encoding="utf-8") as gf:
         for name in args.strategies.split(","):
             strat, n, temp, max_tok = STRATS[name]
-            sp = SamplingParams(n=n, temperature=temp, top_p=0.95 if temp else 1.0, max_tokens=max_tok, seed=0)
             msgs = [build_messages(strat, r["statement"], pick_shots(r, pool)) for r in rows]
             t0 = time.time()
-            outs = llm.chat(msgs, sp, use_tqdm=False)
-            texts = [[o.text for o in out.outputs] for out in outs]
+            texts = generate(msgs, n, temp, max_tok)
             if strat == "pot":
                 flat = [extract_code(t) for ts in texts for t in ts]
                 vals_flat = run_codes(flat)
