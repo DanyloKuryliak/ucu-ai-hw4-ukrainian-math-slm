@@ -35,3 +35,9 @@ def test_run_code():
     assert run_code("print(0.1 + 0.2)") == Fraction("0.3")
     assert run_code("while True: pass", timeout=1) is None
     assert run_code("answer = 1/0") is None
+
+
+def test_extract_code_skips_output_block():
+    txt = "```python\nanswer = Fraction('27.53') - Fraction('16.8')\nprint(answer)\n```\n## Вивід\n```\n10.71\n```"
+    assert run_code(extract_code(txt)) == Fraction("10.73")
+    assert run_code("answer = Fraction(27.53) - Fraction(16.8)") == Fraction("10.73")

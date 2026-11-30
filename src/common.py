@@ -94,11 +94,16 @@ def extract_answer(text: str) -> Fraction | None:
 # Tool use: run the Python program written by the model
 # ---------------------------------------------------------------------------
 
-_CODE_RE = re.compile(r"```(?:python|py)?\s*\n(.*?)```", re.S)
-
 _RUNNER = r"""
-import sys, math, json
-from fractions import Fraction
+import sys, math, json, fractions
+class Fraction(fractions.Fraction):
+    # Fraction(27.53) from a float is taken as the decimal the model wrote, not its binary value
+    def __new__(cls, numerator=0, denominator=None):
+        if isinstance(numerator, float):
+            numerator = repr(numerator)
+        if isinstance(denominator, float):
+            denominator = fractions.Fraction(repr(denominator))
+        return fractions.Fraction(numerator, denominator) if denominator is not None else fractions.Fraction(numerator)
 src = sys.stdin.read()
 ns = {"Fraction": Fraction, "math": math, "__name__": "__main__"}
 import io, contextlib
@@ -115,9 +120,18 @@ print(json.dumps(str(val) if val is not None else None))
 """
 
 
+_BLOCK_RE = re.compile(r"```([A-Za-z]*)[ \t]*\n(.*?)```", re.S)
+
+
 def extract_code(text: str) -> str | None:
-    blocks = _CODE_RE.findall(text or "")
-    return blocks[-1] if blocks else None
+    """Last ```python block; otherwise the last untagged block that looks like code
+    (models often add an untagged block with the expected output after the code)."""
+    blocks = _BLOCK_RE.findall(text or "")
+    tagged = [b for lang, b in blocks if lang.lower() in ("python", "py", "python3")]
+    if tagged:
+        return tagged[-1]
+    code_like = [b for lang, b in blocks if re.search(r"^\s*(answer\s*=|print\(|import |from |def )", b, re.M)]
+    return code_like[-1] if code_like else None
 
 
 def run_code(code: str, timeout: float = 5.0) -> Fraction | None:
@@ -173,7 +187,8 @@ SYS_POT = (
     "- використовуй точну арифметику: Fraction('5.4') замість 5.4 для десяткових "
     "дробів і Fraction(a, b) для звичайних;\n"
     "- збережи остаточне число у змінній answer;\n"
-    "- відповідь має бути одним числом без одиниць вимірювання."
+    "- відповідь має бути одним числом без одиниць вимірювання.\n"
+    "Після блоку коду нічого не пиши: програму виконаємо ми."
 )
 
 
