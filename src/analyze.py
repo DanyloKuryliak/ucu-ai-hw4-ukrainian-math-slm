@@ -133,6 +133,8 @@ def main() -> None:
                 w.writerow([src, len({r["id"] for r in rs}), len(rs)])
 
     plot(summary, img_dir, os.path.join(args.runs, "colab/sft_gemma/train_log.json"))
+    plot_skills(by, img_dir)
+    plot_pipeline(img_dir)
     for l, n, a in summary:
         print(f"{l:24s} n={n:3d} acc={a:.4f}")
 
@@ -174,6 +176,70 @@ def plot(summary, img_dir: str, log_path: str) -> None:
         fig.tight_layout()
         fig.savefig(os.path.join(img_dir, "loss.png"))
         plt.close(fig)
+
+
+def plot_skills(by, img_dir: str) -> None:
+    """Heatmap: skills x main methods, single-hue sequential scale."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import LinearSegmentedColormap
+    cols = ["MamayLM CoT", "MamayLM PoT", "Gemma CoT", "Gemma PoT", "Gemma SFT PoT"]
+    skills = sorted(by)
+    m = [[100 * sum(by[sk][c]) / len(by[sk][c]) for c in cols] for sk in skills]
+    cmap = LinearSegmentedColormap.from_list("blue", ["#fbe3e1", "#f4f8fd", "#cfe2f8", "#257de0", "#0d3f7a"])
+    fig, ax = plt.subplots(figsize=(6.2, 8.2), dpi=160)
+    ax.imshow(m, cmap=cmap, vmin=0, vmax=100, aspect="auto")
+    for i, row in enumerate(m):
+        for j, v in enumerate(row):
+            ax.text(j, i, f"{v:.0f}", ha="center", va="center", fontsize=8,
+                    color="#ffffff" if v >= 80 else "#191919")
+    ax.set_xticks(range(len(cols)), [c.replace(" ", "\n", 1) for c in cols], fontsize=9)
+    ax.set_yticks(range(len(skills)), skills, fontsize=8)
+    ax.xaxis.tick_top()
+    ax.tick_params(length=0)
+    for sp in ax.spines.values():
+        sp.set_visible(False)
+    ax.set_xticks([x - 0.5 for x in range(1, len(cols))], minor=True)
+    ax.set_yticks([y - 0.5 for y in range(1, len(skills))], minor=True)
+    ax.grid(which="minor", color="#ffffff", lw=1.5)
+    ax.tick_params(which="minor", length=0)
+    fig.tight_layout()
+    fig.savefig(os.path.join(img_dir, "per_skill.png"))
+    plt.close(fig)
+
+
+def plot_pipeline(img_dir: str) -> None:
+    """Diagram of the data -> teacher -> filter -> SFT -> inference pipeline."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import FancyBboxPatch
+    steps = [
+        ("Problems", "1,220 train\n+ 2,900 synthetic"),
+        ("Teacher", "Qwen3-4B writes\n4 programs each"),
+        ("Filter", "run code, keep\n7,892 correct"),
+        ("Train", "QLoRA SFT of\nGemma-3-4B (T4)"),
+        ("Answer", "model writes code,\nwe run it"),
+    ]
+    fig, ax = plt.subplots(figsize=(10, 1.9), dpi=160)
+    ax.set_xlim(0, 10.15)
+    ax.set_ylim(0, 1.9)
+    ax.axis("off")
+    w, gap = 1.75, 0.3
+    for i, (head, body) in enumerate(steps):
+        x = 0.05 + i * (w + gap)
+        final = i == len(steps) - 1
+        ax.add_patch(FancyBboxPatch((x, 0.2), w, 1.5, boxstyle="round,pad=0,rounding_size=0.08",
+                                    fc="#257de0" if final else "#eef4fc", ec="#257de0", lw=1.2))
+        c = "#ffffff" if final else "#191919"
+        ax.text(x + w / 2, 1.38, head, ha="center", va="center", fontsize=11, weight="bold", color=c)
+        ax.text(x + w / 2, 0.75, body, ha="center", va="center", fontsize=8.5, color=c, linespacing=1.4)
+        if i < len(steps) - 1:
+            ax.annotate("", xy=(x + w + gap - 0.03, 0.95), xytext=(x + w + 0.03, 0.95),
+                        arrowprops=dict(arrowstyle="-|>", color="#666666", lw=1.2))
+    fig.savefig(os.path.join(img_dir, "pipeline.png"), bbox_inches="tight")
+    plt.close(fig)
 
 
 if __name__ == "__main__":

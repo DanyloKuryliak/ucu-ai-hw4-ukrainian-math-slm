@@ -48,6 +48,8 @@ What we saw:
 
 ## Fine-tuning
 
+![Training pipeline](images/pipeline.png)
+
 **Data (distillation with rejection sampling).**
 
 - **Problems:**
@@ -94,28 +96,9 @@ What we saw:
 
 ## Appendix
 
-**A. Per-skill validation accuracy (%)**, for skills where at least one model is below 100%. All 29 skills are in `results/per_skill.csv`.
+**A. Per-skill validation accuracy (%).** Pale cells are weak skills. Numbers are in `results/per_skill.csv`.
 
-| Skill | n | MamayLM CoT | Gemma PoT | Gemma + LoRA |
-|---|---|---|---|---|
-| D-ADD | 11 | 91 | 100 | 100 |
-| D-MUL10 | 12 | 100 | 83 | 92 |
-| EQ-ADD-SUB | 12 | 100 | 75 | 100 |
-| EQ-MUL | 11 | 82 | 90 | 100 |
-| F-MIXED | 7 | 100 | 71 | 100 |
-| F-REDUCE | 11 | 82 | 91 | 91 |
-| G-AREA | 3 | 100 | 50 | 100 |
-| N-ADD-MULTI | 12 | 67 | 100 | 100 |
-| N-DIV-MULTI | 12 | 92 | 100 | 100 |
-| N-DIVREM | 12 | 92 | 92 | 92 |
-| N-GCD | 10 | 60 | 100 | 100 |
-| N-LCM | 9 | 67 | 100 | 100 |
-| N-MUL-MULTI | 12 | 58 | 100 | 100 |
-| N-ROUND | 12 | 42 | 33 | 100 |
-| N-SUB-MULTI | 12 | 83 | 100 | 100 |
-| P-PCT | 12 | 92 | 83 | 92 |
-| U-MASS | 11 | 91 | 100 | 100 |
-| WORD-2 | 12 | 100 | 100 | 92 |
+![Per-skill accuracy](images/per_skill.png)
 
 **B. Error types** (`results/error_types.csv`).
 
