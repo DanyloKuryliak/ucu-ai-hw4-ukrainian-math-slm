@@ -1,0 +1,10 @@
+method,errors,other wrong value,typical misconception,no answer,format,top skills with errors
+MamayLM direct,93,83,10,0,0,N-ORDER 12; N-DIVTEST 10; WORD-2 10; N-MUL-MULTI 7
+MamayLM few-shot CoT,71,68,3,0,0,N-MUL-MULTI 11; N-ORDER 9; WORD-2 8; N-DIVTEST 7
+MamayLM CoT,34,28,6,0,0,N-ROUND 7; N-MUL-MULTI 5; N-GCD 4; N-ADD-MULTI 4
+MamayLM PoT,42,36,6,0,0,N-ROUND 8; D-MUL10 5; F-REDUCE 4; N-DIVREM 4
+Gemma direct,104,91,13,0,0,N-ORDER 12; AVG 12; N-DIVTEST 11; WORD-2 11
+Gemma CoT,41,33,8,0,0,N-ROUND 6; N-DIVREM 6; N-ADD-MULTI 6; N-SUB-MULTI 4
+Gemma PoT,21,18,3,0,0,N-ROUND 8; EQ-ADD-SUB 3; F-MIXED 2; P-PCT 2
+Gemma SFT PoT,5,4,1,0,0,D-MUL10 1; P-PCT 1; F-REDUCE 1; N-DIVREM 1
+"Gemma SFT PoT, SC@5",4,4,0,0,0,N-ROUND 1; F-REDUCE 1; N-DIVREM 1; WORD-2 1
