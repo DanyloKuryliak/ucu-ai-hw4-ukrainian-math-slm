@@ -65,3 +65,7 @@ python src/infer.py --model danylokuryliakk/gemma-3-4b-uk-school-math-pot --load
 Software: unsloth 2026.11, torch 2.14 (CUDA 13), transformers 5.17, TRL, vLLM 0.34 (teacher only).
 On a T4, Gemma 3 runs in float32 through Unsloth. vLLM float16 gives garbage for Gemma 3, and bfloat16 is not
 supported on a T4.
+
+## AI use
+
+Claude Code was used to write code and to help understand the task. The report and everything else are the author's own work.

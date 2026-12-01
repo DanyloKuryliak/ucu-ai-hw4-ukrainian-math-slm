@@ -92,3 +92,7 @@ What we saw:
 **C. Training loss.**
 
 ![Training loss](images/loss.png)
+
+---
+
+*AI use: Claude Code was used to write code and to help me understand the task. The report and everything else are my own work.*
