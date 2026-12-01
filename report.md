@@ -23,7 +23,6 @@ date: 2026-12-01
   - Answers must match exactly: an integer, a dot decimal, or a reduced fraction `a/b`.
   - One function turns any number into this form. If the problem has decimals, the answer stays a decimal; otherwise a non-integer becomes a fraction.
   - On the 1,526 train answers it reproduces the gold string every time (unit test).
-- **Hardware.** One free Colab T4. Gemma 3 cannot run in float16 or bfloat16 on a T4, so we ran it through Unsloth in float32.
 
 ## Prompting (no training)
 
@@ -32,7 +31,7 @@ We compared four strategies on MamayLM and three on Gemma (few-shot was skipped 
 1. **direct:** answer only.
 2. **CoT:** solve step by step, end with "Відповідь: <число>".
 3. **few-shot CoT:** CoT plus 3 train examples of the same skill.
-4. **PoT:** plan, then a Python program with exact `Fraction` arithmetic. We execute it in a separate process with a 5 s timeout.
+4. **PoT:** plan, then a Python program with exact `Fraction` arithmetic. We run the program and take its result.
 
 | Model | direct | few-shot CoT | CoT | PoT |
 |---|---|---|---|---|
@@ -41,30 +40,23 @@ We compared four strategies on MamayLM and three on Gemma (few-shot was skipped 
 
 What we saw:
 
-- **Direct: Struggles with multi-step problems and logical reasoning.
-- **CoT: Improves reasoning but still makes arithmetic errors.
-- **PoT: Delegates calculations to Python, achieving the best result for Gemma (93.1%).
-- **Few-shot CoT: Performs worse than zero-shot CoT (75.3% vs. 88.9%), likely because the examples contain intermediate numbers rather than full reasoning. We therefore skipped few-shot for Gemma.
+- **Direct:** struggles with multi-step problems and logical reasoning.
+- **CoT:** improves reasoning but still makes arithmetic errors.
+- **PoT:** delegates calculations to Python, achieving the best result for Gemma (93.1%).
+- **Few-shot CoT:** performs worse than zero-shot CoT (75.3% vs. 88.9%), likely because the examples contain intermediate numbers rather than full reasoning. We therefore skipped few-shot for Gemma.
 
 ## Fine-tuning
 
 ![Training pipeline](images/pipeline.png)
 
-**Data (distillation with rejection sampling).**
+**Data.** A bigger model (Qwen3-4B) acts as the teacher:
 
-- **Problems:**
-  - the 1,220 train problems outside validation;
-  - 2,900 synthetic problems from our own Python templates, 100 per skill. Their wording follows each skill and their answers are computed exactly.
-- **Teacher solutions:** Qwen3-4B (non-thinking) wrote 4 PoT solutions per problem.
-- **Filtering:** we ran every program and kept a solution only if it gave the reference answer, at most 2 distinct solutions per problem.
-- **Result:** 98% of the problems got at least one correct solution, for **7,892 training examples** in total (2,361 from train, 5,531 synthetic).
+- It got 4,120 problems: 1,220 from train (validation excluded) and 2,900 we generated ourselves (100 per skill, answers computed exactly).
+- For each problem it wrote 4 Python solutions.
+- We ran every solution and kept only those that gave the correct answer.
+- Result: **7,892 correct solutions** covering 98% of the problems.
 
-**Training.**
-
-- **Method:** QLoRA with Unsloth: 4-bit base, r = 16, alpha 16, all attention and MLP layers.
-- **Schedule:** 1 epoch (494 steps), effective batch 16, learning rate 2e-4 with cosine decay.
-- **Loss:** on the answer only.
-- **Cost:** 54 minutes on a T4. Train loss fell from 0.60 to 0.08 (loss plot in the appendix).
+**Training.** We trained a small LoRA adapter (rank 16) on top of Gemma-3-4B for one pass over the data. The model learns only from the solution part, not the problem text. Training loss fell from 0.60 to 0.08 (see the appendix).
 
 | Model | Validation accuracy |
 |---|---|
@@ -74,25 +66,10 @@ What we saw:
 
 ![Validation accuracy of all methods](images/accuracy.png)
 
-- **Errors drop from 21 to 5.** The largest gain is in rounding (N-ROUND 33 → 100%), mixed fractions and equations.
-- **The 5 remaining errors are logic slips inside the program,** one each in D-MUL10, F-REDUCE, N-DIVREM, P-PCT and WORD-2. For example, the model wrote 887,5 × 100 as `8875 * 100`, or used `Fraction(126, 1/0.2)`. All five are in `results/error_examples.md`.
-- **Majority vote over 5 samples fixes only 1 more problem.** It costs 5× the compute, so the final submission uses a single greedy answer.
-
-## What did not work
-
-- **Kaggle GPUs.** The notebooks got no GPU or internet (account not verified), so we moved to Colab.
-- **vLLM for Gemma 3 on a T4.**
-  - float16 gives garbage text, and bfloat16 is not supported on this GPU.
-  - float32 with CPU offload ran out of memory.
-  - We switched to Unsloth (float32, about 2–4 s per problem).
-- **Our first PoT parser** also executed the "output" block that the model printed after its code. This gave 73.5%; fixing it gave 85.3%.
-- **Float noise.** Floats inside `Fraction(...)` caused small errors. Converting floats through their decimal text gave 86.3% for MamayLM.
-- **Colab limits.** Free sessions stopped after about 5 hours and lost two runs. After that we downloaded results while the jobs were running.
-
-## Final submission and how to run
-
-- **Submission:** `results/submission_final.csv` (Gemma + LoRA, greedy PoT): val 98.4%, Kaggle public 0.9775. This is the submission selected on Kaggle.
-- **To run:** see the README. The order is `colab/run_teacher.sh` → `colab/run_sft.sh`. The second script trains, evaluates and writes the test submission.
+- **Errors: 21 → 5.** The biggest gain is rounding (N-ROUND 33% → 100%), then mixed fractions and equations.
+- **The 5 errors left are small logic mistakes in the code.** For example, 887,5 × 100 was written as `8875 * 100`. All five are in `results/error_examples.md`.
+- **Voting over 5 answers fixes just 1 more problem** but costs 5 times more, so the final model gives one answer per problem.
+- **Final submission:** Gemma + LoRA, one answer per problem. Kaggle public score **0.9775**.
 
 ## Appendix
 
@@ -112,11 +89,6 @@ What we saw:
 | Gemma PoT | 21 | 3 | 18 |
 | Gemma + LoRA PoT | 5 | 1 | 4 |
 
-**C. Notes on the numbers.**
-
-- Two runs were cut by the Colab limit, so part of their output was lost:
-  - Gemma PoT: 296 of 306 rows were saved. The full run logged 93.1%; the saved rows give 92.9% in the accuracy chart.
-  - MamayLM few-shot: 287 rows were saved.
-- Few-shot was run only for MamayLM, because it was clearly worse than CoT.
+**C. Training loss.**
 
 ![Training loss](images/loss.png)

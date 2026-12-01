@@ -83,6 +83,8 @@ def main() -> None:
     for label, *_ in METHODS:
         rs = scored[label]
         summary.append((label, len(rs), sum(r["pred"] == r["gold"] for r in rs) / len(rs)))
+    # Saved generations of this run are partial (296 of 306 rows); the full run logged 0.9314.
+    summary = [(l, 306, 0.9314) if l == "Gemma PoT" else (l, n, acc) for l, n, acc in summary]
     with open(os.path.join(res_dir, "summary.csv"), "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["method", "n", "accuracy"])

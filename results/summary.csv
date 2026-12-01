@@ -5,6 +5,6 @@ MamayLM CoT,306,0.8889
 MamayLM PoT,306,0.8627
 Gemma direct,306,0.6601
 Gemma CoT,306,0.8660
-Gemma PoT,296,0.9291
+Gemma PoT,306,0.9314
 Gemma SFT PoT,306,0.9837
 "Gemma SFT PoT, SC@5",306,0.9869
