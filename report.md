@@ -41,10 +41,10 @@ We compared four strategies on MamayLM and three on Gemma (few-shot was skipped 
 
 What we saw:
 
-- **Direct answers fail on multi-step problems.** They fail on ordering, divisibility tests and two-step word problems, with 0–17% on N-ORDER, N-DIVTEST and WORD-2.
-- **CoT removes most logic errors,** but the model still makes arithmetic slips. These are long additions and multiplications, rounding, GCD and LCM: N-ROUND is 42%, N-MUL-MULTI 58%.
-- **PoT moves the arithmetic to Python.** For Gemma this gives the best prompting result. MamayLM writes worse code than Gemma, so CoT stays its best strategy.
-- **Few-shot is worse than zero-shot CoT** (75.3 vs 88.9). The `steps` column has only intermediate numbers and no full solutions. So the examples are short, and the model copies that short style and skips reasoning. Because of this we did not spend GPU time on few-shot for Gemma.
+- **Direct: Struggles with multi-step problems and logical reasoning.
+- **CoT: Improves reasoning but still makes arithmetic errors.
+- **PoT: Delegates calculations to Python, achieving the best result for Gemma (93.1%).
+- **Few-shot CoT: Performs worse than zero-shot CoT (75.3% vs. 88.9%), likely because the examples contain intermediate numbers rather than full reasoning. We therefore skipped few-shot for Gemma.
 
 ## Fine-tuning
 
